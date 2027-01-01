@@ -1,0 +1,52 @@
+name: Build Shin Godzilla Mod
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract ZIP if repository contains only the archive
+        shell: bash
+        run: |
+          if [ ! -f build.gradle ]; then
+            ARCHIVE="$(find . -maxdepth 1 -type f -iname '*.zip' | head -n 1)"
+            test -n "$ARCHIVE"
+            unzip -o "$ARCHIVE" -d extracted
+            ROOT="$(find extracted -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+            cp -a "$ROOT"/. .
+          fi
+          test -f build.gradle
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: Install Gradle 4.10.3
+        run: |
+          wget -q https://services.gradle.org/distributions/gradle-4.10.3-bin.zip -O /tmp/gradle.zip
+          sudo unzip -q /tmp/gradle.zip -d /opt
+          echo "/opt/gradle-4.10.3/bin" >> "$GITHUB_PATH"
+
+      - name: Generate wrapper if missing
+        run: |
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            gradle wrapper --gradle-version 4.10.3
+          fi
+          chmod +x gradlew
+
+      - run: ./gradlew setupCIWorkspace --no-daemon
+
+      - run: ./gradlew build --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShinGodzillaMod-build
+          path: build/libs/*.jar
+          if-no-files-found: error
